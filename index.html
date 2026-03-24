@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Smart Trash System</title>
+
+  <!-- Google Maps -->
+  <script src="https://maps.googleapis.com/maps/api/js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      display: flex;
+      background: #f4f6f9;
+    }
+
+    .sidebar {
+      width: 220px;
+      background: #2c3e50;
+      color: white;
+      height: 100vh;
+      padding: 20px;
+    }
+
+    .sidebar h2 {
+      text-align: center;
+    }
+
+    .sidebar div {
+      margin: 15px 0;
+      cursor: pointer;
+      padding: 10px;
+      border-radius: 5px;
+    }
+
+    .sidebar div:hover {
+      background: #34495e;
+    }
+
+    .main {
+      flex: 1;
+      padding: 20px;
+    }
+
+    .page {
+      display: none;
+    }
+
+    .active {
+      display: block;
+    }
+
+    table {
+      border-collapse: collapse;
+      background: white;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    th {
+      background: #3498db;
+      color: white;
+    }
+
+    td, th {
+      padding: 10px;
+      text-align: center;
+    }
+
+    #map {
+      height: 500px;
+      width: 100%;
+      border-radius: 10px;
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+  <h2>Smart Trash</h2>
+
+  <div onclick="showPage('dashboard')">Dashboard</div>
+  <div onclick="showPage('bins')">Bins</div>
+  <div onclick="showPage('routes')">Routes</div>
+  <div onclick="showPage('alerts')">Alerts</div>
+</div>
+
+<div class="main">
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" class="page active">
+    <h2>Dashboard</h2>
+    <p>Welcome to Smart Trash System 🚛</p>
+  </div>
+
+  <!-- BIN MANAGEMENT -->
+  <div id="bins" class="page">
+    <h2>Bin Management</h2>
+
+    <table border="1" width="100%">
+      <thead>
+        <tr>
+          <th>Bin ID</th>
+          <th>Fill (%)</th>
+          <th>Status</th>
+          <th>Location</th>
+        </tr>
+      </thead>
+
+      <tbody id="binTable"></tbody>
+    </table>
+
+  </div>
+
+  <!-- ROUTES -->
+  <div id="routes" class="page">
+    <h2>Route Management</h2>
+    <div id="map"></div>
+  </div>
+
+  <!-- ALERTS -->
+  <div id="alerts" class="page">
+    <h2>Alerts</h2>
+    <p>No alerts yet</p>
+  </div>
+
+</div>
+
+<script>
+
+// ---------------- PAGE SWITCH ----------------
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(page).classList.add('active');
+
+  if (page === "bins") {
+    loadBinsTable();
+  }
+
+  if (page === "routes") {
+    setTimeout(loadRouteMap, 300);
+  }
+}
+
+// ---------------- BIN TABLE ----------------
+function loadBinsTable() {
+
+  fetch("http://localhost:3000/api/bins")
+  .then(res => res.json())
+  .then(data => {
+
+    let table = document.getElementById("binTable");
+    table.innerHTML = "";
+
+    data.forEach(bin => {
+
+      let status = bin.fill >= 80 ? "FULL" : "NORMAL";
+      let color = bin.fill >= 80 ? "red" : "green";
+
+      let row = `
+        <tr>
+          <td>${bin.bin_id}</td>
+          <td>${bin.fill}%</td>
+          <td style="color:${color}; font-weight:bold;">${status}</td>
+          <td>${bin.lat}, ${bin.lng}</td>
+        </tr>
+      `;
+
+      table.innerHTML += row;
+
+    });
+
+  });
+
+}
+
+// ---------------- ROUTE MAP ----------------
+let map;
+let directionsService;
+let directionsRenderer;
+
+function loadRouteMap() {
+
+  map = new google.maps.Map(document.getElementById("map"), {
+    zoom: 12,
+    center: { lat: 26.9, lng: 75.7 }
+  });
+
+  directionsService = new google.maps.DirectionsService();
+  directionsRenderer = new google.maps.DirectionsRenderer();
+
+  directionsRenderer.setMap(map);
+
+  fetch("http://localhost:3000/api/bins")
+  .then(res => res.json())
+  .then(data => {
+
+    let waypoints = [];
+
+    data.forEach(bin => {
+
+      if (bin.fill >= 80) {
+
+        // Marker
+        new google.maps.Marker({
+          position: { lat: bin.lat, lng: bin.lng },
+          map: map,
+          title: bin.bin_id + " (" + bin.fill + "%)",
+          icon: "http://maps.google.com/mapfiles/ms/icons/red-dot.png"
+        });
+
+        // Add to route
+        waypoints.push({
+          location: { lat: bin.lat, lng: bin.lng }
+        });
+
+      }
+
+    });
+
+    if (waypoints.length < 2) return;
+
+    directionsService.route({
+      origin: waypoints[0].location,
+      destination: waypoints[waypoints.length - 1].location,
+      waypoints: waypoints.slice(1, -1),
+      travelMode: 'DRIVING'
+    }, function(result, status) {
+
+      if (status === 'OK') {
+        directionsRenderer.setDirections(result);
+      }
+
+    });
+
+  });
+
+}
+
+</script>
+
+</body>
+</html>
